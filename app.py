@@ -1,52 +1,66 @@
+import re
+import math
+from collections import Counter
+from nltk.tokenize import wordpunct_tokenize
 
-import streamlit as st
-import requests
+print("===== FAQ CHATBOT =====")
+print("Hello! Ask me a question.")
+print("Type 'exit' to stop.\n")
 
-st.set_page_config(page_title="Language Translation Tool", page_icon="🌍")
-
-st.title("🌍 Language Translation Tool")
-st.write("Translate text from one language to another!")
-
-languages = {
-    "English": "en",
-    "Tamil": "ta",
-    "Hindi": "hi",
-    "French": "fr",
-    "Spanish": "es",
-    "German": "de",
-    "Japanese": "ja"
+faqs = {
+    "What is Python?": "Python is a popular programming language.",
+    "Who created Python?": "Python was created by Guido van Rossum.",
+    "What is AI?": "AI stands for Artificial Intelligence.",
+    "What is machine learning?": "Machine learning helps computers learn from data.",
+    "What is a variable?": "A variable is used to store data.",
+    "What is a function?": "A function is a reusable block of code.",
+    "What is a loop?": "A loop repeats a set of instructions.",
+    "What is HTML?": "HTML is used to create web pages."
 }
 
-source = st.selectbox("Translate from", list(languages.keys()))
-target = st.selectbox("Translate into", list(languages.keys()))
+def preprocess(text):
+    text = text.lower()
+    words = wordpunct_tokenize(text)
+    words = [word for word in words if re.fullmatch(r"[a-z0-9]+", word)]
+    return words
 
-text = st.text_area("Enter text to translate")
+def cosine_similarity(words1, words2):
+    count1 = Counter(words1)
+    count2 = Counter(words2)
 
-if st.button("Translate"):
-    if not text.strip():
-        st.warning("Please enter some text.")
-    elif source == target:
-        st.warning("Choose different languages.")
-    elif len(text.encode("utf-8")) > 500:
-        st.warning("Please enter shorter text (maximum 500 bytes).")
+    common = set(count1) & set(count2)
+    dot_product = sum(count1[word] * count2[word] for word in common)
+
+    magnitude1 = math.sqrt(sum(value ** 2 for value in count1.values()))
+    magnitude2 = math.sqrt(sum(value ** 2 for value in count2.values()))
+
+    if magnitude1 == 0 or magnitude2 == 0:
+        return 0
+
+    return dot_product / (magnitude1 * magnitude2)
+
+questions = list(faqs.keys())
+processed_faqs = [preprocess(q) for q in questions]
+
+while True:
+    user_question = input("You: ")
+
+    if user_question.lower() == "exit":
+        print("Bot: Goodbye!")
+        break
+
+    user_words = preprocess(user_question)
+
+    scores = [
+        cosine_similarity(user_words, faq_words)
+        for faq_words in processed_faqs
+    ]
+
+    best_match = scores.index(max(scores))
+
+    if scores[best_match] > 0:
+        print("Bot:", list(faqs.values())[best_match])
     else:
-        try:
-            response = requests.get(
-                "https://api.mymemory.translated.net/get",
-                params={
-                    "q": text,
-                    "langpair": f"{languages[source]}|{languages[target]}"
-                },
-                timeout=20
-            )
+        print("Bot: Sorry, I don't know the answer.")
 
-            data = response.json()
-
-            if data.get("responseStatus") == 200:
-                st.subheader("Translated Text")
-                st.success(data["responseData"]["translatedText"])
-            else:
-                st.error(data.get("responseDetails", "Translation failed."))
-
-        except requests.exceptions.RequestException as e:
-            st.error(f"Connection error: {e}")
+    print()
